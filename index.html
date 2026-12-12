@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CONDO TWIN // 2D Smart Room SCADA (26 sq.m.)</title>
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-panel: #0a101d;
+      --bg-panel-alt: #0f172a;
+      --grid-minor: rgba(0, 240, 255, 0.045);
+      --grid-major: rgba(0, 240, 255, 0.10);
+      --border-dim: rgba(56, 189, 248, 0.22);
+      --border-bright: rgba(0, 240, 255, 0.65);
+
+      --cyan: #00f0ff;
+      --green: #00ff9d;
+      --amber: #ffb800;
+      --magenta: #ff2a85;
+      --crimson: #ff3b5c;
+      --text-main: #e2f1ff;
+      --text-muted: #6e85a3;
+      --text-dim: #3e506b;
+
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      --font-sans: 'Noto Sans Thai', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        linear-gradient(var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(var(--grid-major) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-major) 1px, transparent 1px);
+      background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Subtle SCADA Scanline Overlay */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 240, 255, 0.015) 3px,
+        rgba(0, 0, 0, 0.08) 4px
+      );
+      z-index: 999;
+    }
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ==================== TOP SCADA HUD BAR ==================== */
+    .hud-header {
+      background: linear-gradient(135deg, rgba(10, 16, 29, 0.96), rgba(15, 23, 42, 0.92));
+      border: 1px solid var(--border-dim);
+      border-left: 4px solid var(--cyan);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: relative;
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.08);
+    }
+
+    .hud-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .hud-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .hud-title {
+      font-family: var(--font-mono);
+      font-size: clamp(18px, 2.2vw, 24px);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border: 1px solid var(--border-bright);
+      background: rgba(0, 240, 255, 0.1);
+      color: var(--cyan);
+      border-radius: 2px;
+      font-weight: 600;
+    }
+
+    .hud-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--font-mono);
+    }
+
+    .metric-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 12px;
+      border-left: 1px solid var(--border-dim);
+    }
+
+    .metric-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .metric-value {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+      display: inline-block;
+    }
+    .status-dot.online {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: pulse-dot 1.8s infinite;
+    }
+    .status-dot.error {
+      background: var(--crimson);
+      box-shadow: 0 0 10px var(--crimson);
+    }
+    .status-dot.demo {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-scada {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      padding: 8px 12px;
+      background: rgba(0, 240, 255, 0.08);
+      border: 1px solid var(--border-dim);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-transform: uppercase;
+    }
+
+    .btn-scada:hover {
+      background: rgba(0, 240, 255, 0.2);
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+    }
+
+    .btn-scada.amber {
+      color: var(--amber);
+      border-color: rgba(255, 184, 0, 0.35);
+      background: rgba(255, 184, 0, 0.08);
+    }
+    .btn-scada.amber:hover {
+      border-color: var(--amber);
+      background: rgba(255, 184, 0, 0.18);
+      box-shadow: 0 0 12px rgba(255, 184, 0, 0.25);
+    }
+
+    /* Poll Countdown Progress Bar */
+    .poll-bar-wrap {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .poll-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      box-shadow: 0 0 8px var(--cyan);
+      transition: width 0.2s linear;
+    }
+
+    /* Alert Banner when URL not configured */
+    .config-banner {
+      display: none;
+      background: rgba(255, 184, 0, 0.09);
+      border: 1px solid rgba(255, 184, 0, 0.45);
+      padding: 10px 16px;
+      font-size: 13px;
+      color: #ffe299;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .config-banner.visible {
+      display: flex;
+    }
+
+    /* ==================== MAIN WORKSPACE GRID ==================== */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: rgba(10, 16, 29, 0.92);
+      border: 1px solid var(--border-dim);
+      position: relative;
+      box-shadow: inset 0 0 30px rgba(0, 240, 255, 0.03);
+    }
+
+    /* Corner Brackets */
+    .panel::before,
+    .panel::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      pointer-events: none;
+    }
+    .panel::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--cyan);
+      border-left: 2px solid var(--cyan);
+    }
+    .panel::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--cyan);
+      border-right: 2px solid var(--cyan);
+    }
+
+    .panel-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 23, 42, 0.75);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .panel-sub {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    /* ==================== 2D FLOOR PLAN CANVAS ==================== */
+    .floorplan-wrap {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .floorplan-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10.5;
+      min-height: 430px;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(0, 240, 255, 0.04), transparent 70%),
+        #070c17;
+      border: 1px solid rgba(0, 240, 255, 0.28);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    @media (max-width: 640px) {
+      .floorplan-stage {
+        aspect-ratio: auto;
+        height: 460px;
+      }
+    }
+
+    .floorplan-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Interactive Device Nodes Overlay on Floor Plan */
+    .device-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      z-index: 10;
+      transition: transform 0.2s ease;
+    }
+
+    .device-node:hover {
+      transform: translate(-50%, -50%) scale(1.07);
+      z-index: 20;
+    }
+
+    .node-orb {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      background: rgba(11, 18, 32, 0.9);
+      border: 1.5px solid rgba(110, 133, 163, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: all 0.28s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+      color: #4f6380;
+    }
+
+    .node-orb svg {
+      width: 28px;
+      height: 28px;
+      transition: all 0.28s ease;
+    }
+
+    .node-aura {
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .node-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.25;
+      text-align: center;
+      background: rgba(6, 10, 19, 0.88);
+      border: 1px solid rgba(110, 133, 163, 0.3);
+      padding: 3px 7px;
+      border-radius: 3px;
+      white-space: nowrap;
+      color: var(--text-muted);
+      transition: all 0.25s ease;
+    }
+
+    .node-tag .state-pill {
+      display: inline-block;
+      margin-left: 4px;
+      font-weight: 700;
+      color: var(--text-dim);
+    }
+
+    /* OFF STATE (Dimmed) */
+    .device-node[data-status="OFF"] .node-orb {
+      opacity: 0.55;
+      filter: grayscale(0.6);
+    }
+
+    /* ON STATE (Glows per device theme) */
+    .device-node[data-status="ON"] .node-orb {
+      opacity: 1;
+      filter: none;
+    }
+
+    /* Theme: Warm Amber / Ceiling Light */
+    .device-node[data-theme="amber"][data-status="ON"] .node-orb {
+      border-color: var(--amber);
+      color: #ffe49e;
+      background: rgba(45, 31, 6, 0.92);
+      box-shadow:
+        0 0 18px rgba(255, 184, 0, 0.65),
+        0 0 42px rgba(255, 184, 0, 0.32),
+        inset 0 0 14px rgba(255, 184, 0, 0.35);
+    }
+    .device-node[data-theme="amber"][data-status="ON"] .node-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(255, 184, 0, 0.42) 0%, transparent 70%);
+    }
+    .device-node[data-theme="amber"][data-status="ON"] .node-tag {
+      border-color: rgba(255, 184, 0, 0.65);
+      color: #ffe6a3;
+    }
+    .device-node[data-theme="amber"][data-status="ON"] .state-pill {
+      color: var(--amber);
+    }
+
+    /* Theme: Magenta / WiZ Smart RGB Bulb */
+    .device-node[data-theme="magenta"][data-status="ON"] .node-orb {
+      border-color: var(--magenta);
+      color: #ffc2de;
+      background: rgba(46, 10, 30, 0.92);
+      box-shadow:
+        0 0 18px rgba(255, 42, 133, 0.7),
+        0 0 40px rgba(255, 42, 133, 0.35),
+        inset 0 0 14px rgba(255, 42, 133, 0.35);
+    }
+    .device-node[data-theme="magenta"][data-status="ON"] .node-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(255, 42, 133, 0.45) 0%, transparent 70%);
+    }
+    .device-node[data-theme="magenta"][data-status="ON"] .node-tag {
+      border-color: rgba(255, 42, 133, 0.65);
+      color: #ffd0e5;
+    }
+    .device-node[data-theme="magenta"][data-status="ON"] .state-pill {
+      color: var(--magenta);
+    }
+
+    /* Theme: Cyan / Fan & AC */
+    .device-node[data-theme="cyan"][data-status="ON"] .node-orb {
+      border-color: var(--cyan);
+      color: #c2fbff;
+      background: rgba(6, 36, 48, 0.92);
+      box-shadow:
+        0 0 18px rgba(0, 240, 255, 0.7),
+        0 0 40px rgba(0, 240, 255, 0.32),
+        inset 0 0 14px rgba(0, 240, 255, 0.32);
+    }
+    .device-node[data-theme="cyan"][data-status="ON"] .node-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(0, 240, 255, 0.38) 0%, transparent 70%);
+    }
+    .device-node[data-theme="cyan"][data-status="ON"] .node-tag {
+      border-color: rgba(0, 240, 255, 0.65);
+      color: #ccfaff;
+    }
+    .device-node[data-theme="cyan"][data-status="ON"] .state-pill {
+      color: var(--cyan);
+    }
+
+    /* Theme: Acid Green / Air Purifier */
+    .device-node[data-theme="green"][data-status="ON"] .node-orb {
+      border-color: var(--green);
+      color: #c7ffe9;
+      background: rgba(6, 42, 28, 0.92);
+      box-shadow:
+        0 0 18px rgba(0, 255, 157, 0.65),
+        0 0 40px rgba(0, 255, 157, 0.3),
+        inset 0 0 14px rgba(0, 255, 157, 0.3);
+    }
+    .device-node[data-theme="green"][data-status="ON"] .node-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(0, 255, 157, 0.38) 0%, transparent 70%);
+      animation: breathe-aura 2.6s ease-in-out infinite;
+    }
+    .device-node[data-theme="green"][data-status="ON"] .node-tag {
+      border-color: rgba(0, 255, 157, 0.65);
+      color: #d2ffed;
+    }
+    .device-node[data-theme="green"][data-status="ON"] .state-pill {
+      color: var(--green);
+    }
+
+    /* Fan spinning animation when ON */
+    .device-node[data-device="fan_plug"][data-status="ON"] .fan-blades {
+      transform-origin: 12px 12px;
+      animation: spin-fan 0.85s linear infinite;
+    }
+
+    @keyframes spin-fan {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes breathe-aura {
+      0%, 100% { transform: scale(0.95); opacity: 0.75; }
+      50% { transform: scale(1.18); opacity: 1; }
+    }
+
+    .device-node.pending .node-orb {
+      animation: pending-flash 0.55s infinite alternate;
+    }
+
+    @keyframes pending-flash {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
+    }
+
+    /* Floor Plan Legend Footer */
+    .floorplan-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-top: 4px;
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    }
+
+    /* ==================== RIGHT SCADA CONTROL DECK ==================== */
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .device-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .device-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .device-card.is-on {
+      border-color: rgba(0, 255, 157, 0.45);
+      background: linear-gradient(90deg, rgba(0, 255, 157, 0.07), rgba(15, 23, 42, 0.85));
+    }
+
+    .device-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .device-name-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .device-id-chip {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--cyan);
+      background: rgba(0, 240, 255, 0.08);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      padding: 1px 6px;
+      border-radius: 2px;
+    }
+
+    .device-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .device-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .toggle-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      min-width: 94px;
+      padding: 7px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      border: 1px solid rgba(110, 133, 163, 0.4);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-muted);
+      transition: all 0.18s ease;
+      text-transform: uppercase;
+    }
+
+    .toggle-btn:hover:not(:disabled) {
+      border-color: var(--cyan);
+      color: var(--text-main);
+    }
+
+    .toggle-btn.is-on {
+      border-color: var(--green);
+      background: rgba(0, 255, 157, 0.14);
+      color: var(--green);
+      box-shadow: 0 0 12px rgba(0, 255, 157, 0.25);
+    }
+
+    .toggle-btn:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    /* ==================== TELEMETRY LOG CONSOLE ==================== */
+    .log-console {
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      max-height: 210px;
+      overflow-y: auto;
+      background: #04070d;
+      color: #93b4d8;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-entry {
+      border-left: 2px solid var(--border-dim);
+      padding-left: 8px;
+      word-break: break-word;
+    }
+    .log-entry.ok { border-left-color: var(--green); }
+    .log-entry.warn { border-left-color: var(--amber); color: #ffd980; }
+    .log-entry.err { border-left-color: var(--crimson); color: #ff8ea1; }
+    .log-time { color: var(--text-dim); margin-right: 6px; }
+
+    /* ==================== CONFIG MODAL ==================== */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 12, 0.82);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg-panel);
+      border: 1px solid var(--cyan);
+      box-shadow: 0 0 35px rgba(0, 240, 255, 0.2);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-box h3 {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .modal-box p {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: #050912;
+      border: 1px solid var(--border-dim);
+      color: var(--text-main);
+      outline: none;
+    }
+    .modal-input:focus {
+      border-color: var(--cyan);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP SCADA HUD -->
+    <header class="hud-header">
+      <div class="hud-title-group">
+        <div class="hud-kicker">INDUSTRIAL SCADA TELEMETRY // 2D DIGITAL TWIN</div>
+        <div class="hud-title">
+          CONDO TWIN <span class="hud-badge">UNIT 26 SQ.M.</span>
+        </div>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric-box">
+          <span class="metric-label">LINK STATUS</span>
+          <span class="metric-value">
+            <span id="statusDot" class="status-dot demo"></span>
+            <span id="linkStateText">INIT...</span>
+          </span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">ACTIVE NODES</span>
+          <span class="metric-value" id="activeCountText">0 / 5 ON</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">LAST SYNC (BKK)</span>
+          <span class="metric-value" id="lastSyncText">--:--:--</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="btn-scada" id="syncNowBtn" type="button">⟳ SYNC NOW</button>
+        <button class="btn-scada amber" id="openConfigBtn" type="button">⚙ WEB APP URL</button>
+      </div>
+    </header>
+
+    <div class="poll-bar-wrap" title="Auto-poll every 5 seconds">
+      <div class="poll-bar-fill" id="pollBar"></div>
+    </div>
+
+    <div class="config-banner" id="configBanner">
+      <div>
+        <strong>DEMO MODE:</strong> ยังไม่ได้ใส่ Google Apps Script Web App URL — ระบบกำลังจำลองสถานะในเครื่องชั่วคราว (สามารถกดทดสอบ Toggle บนผังห้องได้ทันที)
+      </div>
+      <button class="btn-scada amber" id="bannerConfigBtn" type="button">ใส่ Web App URL</button>
+    </div>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-grid">
+      <!-- LEFT: 2D FLOOR PLAN -->
+      <section class="panel">
+        <div class="panel-header">
+          <span>2D ARCHITECTURAL FLOOR PLAN // 5.2m × 5.0m (26 ตร.ม.)</span>
+          <span class="panel-sub">CLICK NODE TO TEST TOGGLE</span>
+        </div>
+
+        <div class="floorplan-wrap">
+          <div class="floorplan-stage" id="floorplanStage">
+            <!-- CAD / SCADA Blueprint SVG -->
+            <svg class="floorplan-svg" viewBox="0 0 800 520" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <pattern id="hatchBath" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+                  <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(0,240,255,0.08)" stroke-width="1" />
+                </pattern>
+                <pattern id="rugPattern" width="8" height="8" patternUnits="userSpaceOnUse">
+                  <circle cx="2" cy="2" r="0.8" fill="rgba(0,240,255,0.18)" />
+                </pattern>
+              </defs>
+
+              <!-- Outer Structural Walls (26 sq.m. Studio) -->
+              <rect x="24" y="24" width="752" height="472" fill="rgba(9, 15, 28, 0.65)" stroke="#00f0ff" stroke-width="3" />
+
+              <!-- Dimension Lines -->
+              <text x="400" y="16" fill="#5e7a99" font-family="monospace" font-size="11" text-anchor="middle">◄────────────── 5,200 mm (26.0 SQ.M. STUDIO) ──────────────►</text>
+              <text x="14" y="260" fill="#5e7a99" font-family="monospace" font-size="11" text-anchor="middle" transform="rotate(-90 14 260)">◄──── 5,000 mm ────►</text>
+
+              <!-- Balcony / Window Glass Top Wall -->
+              <rect x="44" y="21" width="460" height="7" fill="#00f0ff" fill-opacity="0.35" stroke="#00f0ff" stroke-width="1" />
+              <text x="274" y="42" fill="#00f0ff" fill-opacity="0.7" font-family="monospace" font-size="10" text-anchor="middle">[ BALCONY SLIDING GLASS WINDOW ]</text>
+
+              <!-- ZONE 01: โซนเตียงนอน (Top-Left & Left) -->
+              <rect x="26" y="26" width="290" height="260" fill="rgba(255, 42, 133, 0.03)" />
+              <text x="40" y="64" fill="#ff5ca1" font-family="monospace" font-size="11" font-weight="bold">ZONE-01 // โซนเตียงนอน</text>
+
+              <!-- Bed Frame + Pillows -->
+              <rect x="46" y="84" width="160" height="190" rx="4" fill="rgba(20, 32, 56, 0.9)" stroke="rgba(0, 240, 255, 0.35)" stroke-width="1.5" />
+              <rect x="56" y="94" width="64" height="34" rx="4" fill="rgba(0, 240, 255, 0.08)" stroke="rgba(0, 240, 255, 0.3)" />
+              <rect x="132" y="94" width="64" height="34" rx="4" fill="rgba(0, 240, 255, 0.08)" stroke="rgba(0, 240, 255, 0.3)" />
+              <line x1="46" y1="145" x2="206" y2="145" stroke="rgba(0, 240, 255, 0.25)" stroke-dasharray="4 4" />
+              <text x="126" y="212" fill="#5e7a99" font-family="monospace" font-size="11" text-anchor="middle">QUEEN BED</text>
+
+              <!-- Nightstand (for WiZ Bulb) -->
+              <rect x="218" y="88" width="46" height="44" rx="2" fill="rgba(20, 32, 56, 0.9)" stroke="rgba(255, 42, 133, 0.45)" stroke-width="1.2" />
+
+              <!-- Wardrobe / Divider -->
+              <rect x="26" y="294" width="62" height="115" fill="rgba(18, 28, 48, 0.95)" stroke="rgba(110, 133, 163, 0.4)" />
+              <text x="57" y="355" fill="#5e7a99" font-family="monospace" font-size="9" text-anchor="middle" transform="rotate(-90 57 355)">WARDROBE</text>
+
+              <!-- ZONE 02: โซนโต๊ะทำงาน/คอม & ห้องนั่งเล่น (Center & Bottom-Left) -->
+              <rect x="26" y="286" width="510" height="208" fill="rgba(0, 240, 255, 0.02)" />
+              <text x="325" y="64" fill="#00f0ff" font-family="monospace" font-size="11" font-weight="bold">ZONE-02 // โซนห้องนั่งเล่น &amp; โต๊ะทำงาน/คอม</text>
+
+              <!-- Center Living Rug -->
+              <rect x="305" y="150" width="180" height="130" rx="4" fill="url(#rugPattern)" stroke="rgba(0, 240, 255, 0.18)" stroke-dasharray="5 3" />
+
+              <!-- Compact Sofa -->
+              <rect x="330" y="92" width="145" height="50" rx="4" fill="rgba(20, 32, 56, 0.9)" stroke="rgba(0, 240, 255, 0.35)" />
+              <rect x="330" y="92" width="145" height="14" rx="2" fill="rgba(0, 240, 255, 0.12)" />
+              <text x="402" y="128" fill="#5e7a99" font-family="monospace" font-size="10" text-anchor="middle">SOFA</text>
+
+              <!-- PC Workstation Desk (Bottom-Left/Center) -->
+              <rect x="112" y="422" width="210" height="68" rx="2" fill="rgba(20, 32, 56, 0.95)" stroke="rgba(0, 240, 255, 0.45)" stroke-width="1.5" />
+              <!-- Dual Monitors -->
+              <rect x="155" y="458" width="54" height="8" fill="#00f0ff" fill-opacity="0.45" />
+              <rect x="216" y="458" width="54" height="8" fill="#00f0ff" fill-opacity="0.45" />
+              <!-- Chair -->
+              <circle cx="215" cy="396" r="18" fill="rgba(0, 240, 255, 0.08)" stroke="rgba(0, 240, 255, 0.35)" />
+              <text x="215" y="444" fill="#7aa6cc" font-family="monospace" font-size="10" text-anchor="middle">PC WORKSTATION DESK</text>
+
+              <!-- ZONE 03: โซนห้องน้ำ / ครัวเล็ก (Right Side) -->
+              <!-- Vertical Partition Wall -->
+              <line x1="540" y1="24" x2="540" y2="395" stroke="#00f0ff" stroke-width="2.5" />
+              <!-- Horizontal Partition between Bath & Pantry -->
+              <line x1="540" y1="265" x2="776" y2="265" stroke="#00f0ff" stroke-width="2.5" />
+
+              <!-- Bathroom Area (Top-Right) -->
+              <rect x="542" y="26" width="232" height="237" fill="url(#hatchBath)" />
+              <text x="658" y="48" fill="#00ff9d" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">ZONE-03A // ห้องน้ำ</text>
+
+              <!-- Shower Box -->
+              <rect x="676" y="64" width="90" height="95" fill="rgba(0, 240, 255, 0.05)" stroke="rgba(0, 240, 255, 0.3)" stroke-dasharray="3 3" />
+              <circle cx="721" cy="111" r="6" fill="none" stroke="rgba(0, 240, 255, 0.4)" />
+              <text x="721" y="148" fill="#5e7a99" font-family="monospace" font-size="9" text-anchor="middle">SHOWER</text>
+
+              <!-- Toilet & Sink -->
+              <rect x="562" y="70" width="38" height="48" rx="8" fill="rgba(20, 32, 56, 0.9)" stroke="rgba(0, 240, 255, 0.35)" />
+              <text x="581" y="98" fill="#5e7a99" font-family="monospace" font-size="8" text-anchor="middle">WC</text>
+              <rect x="560" y="155" width="36" height="52" rx="4" fill="rgba(20, 32, 56, 0.9)" stroke="rgba(0, 240, 255, 0.35)" />
+              <text x="578" y="185" fill="#5e7a99" font-family="monospace" font-size="8" text-anchor="middle">SINK</text>
+
+              <!-- Bathroom Door Arc -->
+              <path d="M 540 210 A 42 42 0 0 1 582 252" fill="none" stroke="rgba(0, 240, 255, 0.45)" stroke-dasharray="3 3" />
+              <line x1="540" y1="252" x2="540" y2="210" stroke="#070c17" stroke-width="4" />
+
+              <!-- Pantry / Kitchenette Area (Bottom-Right) -->
+              <rect x="542" y="267" width="232" height="227" fill="rgba(255, 184, 0, 0.025)" />
+              <text x="658" y="290" fill="#ffb800" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">ZONE-03B // ครัวเล็ก</text>
+
+              <!-- Kitchen Countertop -->
+              <rect x="692" y="308" width="80" height="175" fill="rgba(20, 32, 56, 0.95)" stroke="rgba(255, 184, 0, 0.4)" />
+              <rect x="706" y="324" width="50" height="44" rx="2" fill="rgba(0, 240, 255, 0.08)" stroke="rgba(0, 240, 255, 0.3)" />
+              <circle cx="731" cy="408" r="14" fill="none" stroke="rgba(255, 184, 0, 0.5)" />
+              <circle cx="731" cy="445" r="14" fill="none" stroke="rgba(255, 184, 0, 0.5)" />
+              <text x="732" y="476" fill="#8b7344" font-family="monospace" font-size="8" text-anchor="middle">PANTRY</text>
+
+              <!-- Main Entrance Door (Bottom Right) -->
+              <line x1="575" y1="496" x2="645" y2="496" stroke="#070c17" stroke-width="5" />
+              <path d="M 575 496 A 70 70 0 0 1 645 426" fill="none" stroke="#00ff9d" stroke-opacity="0.55" stroke-dasharray="4 3" />
+              <line x1="645" y1="496" x2="645" y2="426" stroke="#00ff9d" stroke-width="2" />
+              <text x="610" y="485" fill="#00ff9d" font-family="monospace" font-size="10" text-anchor="middle">ENTRY DOOR</text>
+            </svg>
+
+            <!-- DEVICE NODES (5 CORE DEVICES POSITIONED ON FLOOR PLAN) -->
+
+            <!-- 1. ac_unit (โซนเตียงนอน - ผนังด้านบนเหนือเตียง) -->
+            <div class="device-node" id="node-ac_unit" data-device="ac_unit" data-theme="cyan" data-status="OFF" style="left: 16%; top: 13%;">
+              <div class="node-orb">
+                <div class="node-aura"></div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="20" height="9" rx="2" />
+                  <line x1="6" y1="10" x2="18" y2="10" />
+                  <path d="M7 16c0 1.5-1 2.5-1 3.5" />
+                  <path d="M12 16c0 1.5-1 2.5-1 3.5" />
+                  <path d="M17 16c0 1.5-1 2.5-1 3.5" />
+                </svg>
+              </div>
+              <div class="node-tag">แอร์ <span class="state-pill">OFF</span></div>
+            </div>
+
+            <!-- 2. wiz_bulb (โซนเตียงนอน - โต๊ะข้างหัวเตียง) -->
+            <div class="device-node" id="node-wiz_bulb" data-device="wiz_bulb" data-theme="magenta" data-status="OFF" style="left: 30%; top: 23%;">
+              <div class="node-orb">
+                <div class="node-aura"></div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18h6" />
+                  <path d="M10 22h4" />
+                  <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                </svg>
+              </div>
+              <div class="node-tag">ไฟหัวเตียง WiZ <span class="state-pill">OFF</span></div>
+            </div>
+
+            <!-- 3. main_light (โซนห้องนั่งเล่น/นอน - เพดานกลางโซนหลัก) -->
+            <div class="device-node" id="node-main_light" data-device="main_light" data-theme="amber" data-status="OFF" style="left: 44%; top: 43%;">
+              <div class="node-orb">
+                <div class="node-aura"></div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2" /><path d="M12 20v2" />
+                  <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+                  <path d="M2 12h2" /><path d="M20 12h2" />
+                  <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+                </svg>
+              </div>
+              <div class="node-tag">ไฟเพดานหลัก <span class="state-pill">OFF</span></div>
+            </div>
+
+            <!-- 4. fan_plug (โซนห้องนั่งเล่น / ใกล้โต๊ะคอม) -->
+            <div class="device-node" id="node-fan_plug" data-device="fan_plug" data-theme="cyan" data-status="OFF" style="left: 42%; top: 72%;">
+              <div class="node-orb">
+                <div class="node-aura"></div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <g class="fan-blades">
+                    <path d="M12 12c-2-2.67-2-5.33 0-8 2 2.67 2 5.33 0 8Z" />
+                    <path d="M12 12c2.67-2 5.33-2 8 0-2.67 2-5.33 2-8 0Z" />
+                    <path d="M12 12c2 2.67 2 5.33 0 8-2-2.67-2-5.33 0-8Z" />
+                    <path d="M12 12c-2.67 2-5.33 2-8 0 2.67-2 5.33-2 8 0Z" />
+                  </g>
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                </svg>
+              </div>
+              <div class="node-tag">ปลั๊กพัดลม <span class="state-pill">OFF</span></div>
+            </div>
+
+            <!-- 5. air_purifier (โซนกลางห้อง - ใกล้ทางเดิน/ประตู) -->
+            <div class="device-node" id="node-air_purifier" data-device="air_purifier" data-theme="green" data-status="OFF" style="left: 60%; top: 58%;">
+              <div class="node-orb">
+                <div class="node-aura"></div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="3" width="12" height="18" rx="3" />
+                  <circle cx="12" cy="9" r="2.5" />
+                  <line x1="9" y1="15" x2="15" y2="15" />
+                  <line x1="9" y1="18" x2="15" y2="18" />
+                </svg>
+              </div>
+              <div class="node-tag">เครื่องฟอก Xiaomi <span class="state-pill">OFF</span></div>
+            </div>
+          </div>
+
+          <div class="floorplan-legend">
+            <div class="legend-items">
+              <span class="legend-item"><span class="legend-swatch" style="background: var(--amber);"></span> LIGHTING</span>
+              <span class="legend-item"><span class="legend-swatch" style="background: var(--magenta);"></span> SMART RGB</span>
+              <span class="legend-item"><span class="legend-swatch" style="background: var(--cyan);"></span> HVAC / FAN</span>
+              <span class="legend-item"><span class="legend-swatch" style="background: var(--green);"></span> AIR QUALITY</span>
+            </div>
+            <span>POLL INTERVAL: 5.0s // CORS-FREE POST</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: CONTROL DECK & TELEMETRY LOG -->
+      <div class="side-stack">
+        <section class="panel">
+          <div class="panel-header">
+            <span>DEVICE CONTROL MATRIX</span>
+            <span class="panel-sub">TEST TOGGLE (POST)</span>
+          </div>
+          <div class="device-list" id="deviceList">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <span>SCADA EVENT LOG</span>
+            <button class="btn-scada" id="clearLogBtn" type="button" style="padding: 3px 8px; font-size: 10px;">CLEAR</button>
+          </div>
+          <div class="log-console" id="logConsole"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- WEB APP URL CONFIG MODAL -->
+  <div class="modal-backdrop" id="configModal">
+    <div class="modal-box">
+      <h3>⚙ GOOGLE APPS SCRIPT WEB APP URL</h3>
+      <p>
+        วาง URL ที่ได้จากการ Deploy Google Apps Script (ลงท้ายด้วย <code>/exec</code>) เพื่อเชื่อมต่อกับ Google Sheets แบบเรียลไทม์ หรือจะนำไปใส่ไว้ในตัวแปร <code>WEB_APP_URL</code> บนสุดของไฟล์ <code>index.html</code> ก็ได้เช่นกัน
+      </p>
+      <input
+        type="url"
+        id="urlInput"
+        class="modal-input"
+        placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+      />
+      <div class="modal-actions">
+        <button class="btn-scada amber" id="resetDemoBtn" type="button">ใช้ DEMO MODE</button>
+        <button class="btn-scada" id="closeModalBtn" type="button">ยกเลิก</button>
+        <button class="btn-scada" id="saveUrlBtn" type="button" style="border-color: var(--green); color: var(--green);">บันทึก &amp; เชื่อมต่อ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [ตั้งค่าสำคัญ] วาง Google Apps Script Web App URL ของคุณที่นี่ (ลงท้ายด้วย /exec)
+    // ตัวอย่าง: "https://script.google.com/macros/s/AKfycbx.../exec"
+    // =========================================================================
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxAz6I2_-fmnvDc_i-CBAX2eF0z6JCoGlwH9jqGCH1ZCmno0Ze4xeF7ApsGwSgeHH8/exec";
+
+    const POLL_INTERVAL_MS = 5000;
+    const STORAGE_URL_KEY = "condo_twin_webapp_url";
+
+    // ข้อมูลตั้งต้นสำหรับ Demo Mode (กรณีที่ยังไม่ได้ใส่ Web App URL)
+    const DEFAULT_SEED_DEVICES = [
+      { device_id: "main_light",   device_name: "ไฟเพดานหลัก",           zone: "โซนห้องนั่งเล่น/นอน", status: "OFF", last_updated: "" },
+      { device_id: "wiz_bulb",     device_name: "ไฟหัวเตียง WiZ",        zone: "โซนเตียงนอน",        status: "OFF", last_updated: "" },
+      { device_id: "fan_plug",     device_name: "ปลั๊กพัดลม",            zone: "โซนห้องนั่งเล่น",     status: "OFF", last_updated: "" },
+      { device_id: "air_purifier", device_name: "เครื่องฟอกอากาศ Xiaomi", zone: "โซนกลางห้อง",        status: "OFF", last_updated: "" },
+      { device_id: "ac_unit",      device_name: "แอร์",                  zone: "โซนเตียงนอน",        status: "OFF", last_updated: "" }
+    ];
+
+    // State
+    let devicesState = structuredClone(DEFAULT_SEED_DEVICES);
+    let pendingDevices = new Set();
+    let pollElapsedMs = 0;
+    let isFetching = false;
+
+    // Elements
+    const statusDotEl = document.getElementById("statusDot");
+    const linkStateTextEl = document.getElementById("linkStateText");
+    const activeCountTextEl = document.getElementById("activeCountText");
+    const lastSyncTextEl = document.getElementById("lastSyncText");
+    const pollBarEl = document.getElementById("pollBar");
+    const configBannerEl = document.getElementById("configBanner");
+    const deviceListEl = document.getElementById("deviceList");
+    const logConsoleEl = document.getElementById("logConsole");
+
+    const configModalEl = document.getElementById("configModal");
+    const urlInputEl = document.getElementById("urlInput");
+
+    /**
+     * คืนค่า URL ที่ใช้งานจริง (ลำดับ: localStorage -> ค่าคงที่ WEB_APP_URL)
+     */
+    function getActiveUrl() {
+      const saved = (localStorage.getItem(STORAGE_URL_KEY) || "").trim();
+      if (saved && saved.startsWith("https://")) return saved;
+      if (WEB_APP_URL && WEB_APP_URL.startsWith("https://")) return WEB_APP_URL.trim();
+      return "";
+    }
+
+    function isDemoMode() {
+      return !getActiveUrl();
+    }
+
+    function formatBkkTime(isoOrEmpty) {
+      const d = isoOrEmpty ? new Date(isoOrEmpty) : new Date();
+      if (Number.isNaN(d.getTime())) return "--:--:--";
+      return d.toLocaleTimeString("th-TH", {
+        timeZone: "Asia/Bangkok",
+        hour12: false
+      });
+    }
+
+    function addLog(message, level = "info") {
+      const entry = document.createElement("div");
+      entry.className = `log-entry ${level}`;
+      const time = formatBkkTime();
+      entry.innerHTML = `<span class="log-time">[${time}]</span>${escapeHtml(message)}`;
+      logConsoleEl.prepend(entry);
+      while (logConsoleEl.children.length > 40) {
+        logConsoleEl.removeChild(logConsoleEl.lastChild);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setLinkStatus(mode, label) {
+      statusDotEl.className = `status-dot ${mode}`;
+      linkStateTextEl.textContent = label;
+    }
+
+    /**
+     * อัปเดต UI ทั้งผังห้อง 2D และรายการปุ่มกดด้านขวา
+     */
+    function renderAll() {
+      let onCount = 0;
+
+      // 1. อัปเดต Node บนผังห้อง 2D
+      devicesState.forEach((dev) => {
+        const status = String(dev.status || "OFF").toUpperCase();
+        if (status === "ON") onCount++;
+
+        const nodeEl = document.getElementById(`node-${dev.device_id}`);
+        if (nodeEl) {
+          nodeEl.setAttribute("data-status", status);
+          nodeEl.classList.toggle("pending", pendingDevices.has(dev.device_id));
+          const pill = nodeEl.querySelector(".state-pill");
+          if (pill) pill.textContent = status;
+        }
+      });
+
+      activeCountTextEl.textContent = `${onCount} / ${devicesState.length} ON`;
+
+      // 2. อัปเดตการ์ดควบคุมด้านขวา
+      deviceListEl.innerHTML = "";
+      devicesState.forEach((dev) => {
+        const isOn = String(dev.status || "OFF").toUpperCase() === "ON";
+        const isPending = pendingDevices.has(dev.device_id);
+        const updatedLabel = dev.last_updated ? formatBkkTime(dev.last_updated) : "STANDBY";
+
+        const card = document.createElement("div");
+        card.className = `device-card ${isOn ? "is-on" : ""}`;
+        card.innerHTML = `
+          <div class="device-info">
+            <div class="device-name-row">
+              <span>${escapeHtml(dev.device_name || dev.device_id)}</span>
+              <span class="device-id-chip">${escapeHtml(dev.device_id)}</span>
+            </div>
+            <div class="device-meta">${escapeHtml(dev.zone || "-")} • UPD: ${escapeHtml(updatedLabel)}</div>
+          </div>
+          <div class="device-controls">
+            <button
+              type="button"
+              class="toggle-btn ${isOn ? "is-on" : ""}"
+              data-toggle-id="${escapeHtml(dev.device_id)}"
+              ${isPending ? "disabled" : ""}
+            >
+              ${isPending ? "SYNC..." : isOn ? "● ON  [OFF]" : "○ OFF [ON]"}
+            </button>
+          </div>
+        `;
+        deviceListEl.appendChild(card);
+      });
+
+      configBannerEl.classList.toggle("visible", isDemoMode());
+    }
+
+    /**
+     * ดึงข้อมูลสถานะล่าสุดจาก Google Apps Script (doGet)
+     */
+    async function fetchStates(manual = false) {
+      if (isFetching) return;
+
+      const url = getActiveUrl();
+      if (!url) {
+        setLinkStatus("demo", "DEMO MODE");
+        lastSyncTextEl.textContent = formatBkkTime();
+        renderAll();
+        if (manual) addLog("Demo Mode: ซิงค์สถานะจำลองเรียบร้อย", "warn");
+        return;
+      }
+
+      isFetching = true;
+      if (manual) addLog("GET -> กำลังดึงข้อมูลสถานะล่าสุดจาก Google Sheets...");
+
+      try {
+        const cacheBustUrl = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+        const res = await fetch(cacheBustUrl, { method: "GET", redirect: "follow" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.devices)) {
+          throw new Error(data.error || "Invalid JSON response from doGet");
+        }
+
+        // ผสานข้อมูลจาก Sheet โดยคงลำดับอุปกรณ์หลักไว้
+        const incomingMap = new Map(data.devices.map((d) => [d.device_id, d]));
+        const merged = [];
+
+        DEFAULT_SEED_DEVICES.forEach((seed) => {
+          if (incomingMap.has(seed.device_id)) {
+            merged.push(incomingMap.get(seed.device_id));
+            incomingMap.delete(seed.device_id);
+          } else {
+            merged.push(seed);
+          }
+        });
+        // เพิ่มอุปกรณ์เสริม (ถ้ามีถูกยิงสร้างใหม่จาก Webhook)
+        incomingMap.forEach((extra) => merged.push(extra));
+
+        devicesState = merged;
+        setLinkStatus("online", "LIVE SYNC");
+        lastSyncTextEl.textContent = formatBkkTime(data.timestamp);
+        renderAll();
+
+        if (manual) addLog(`GET OK: อัปเดตอุปกรณ์ ${data.devices.length} รายการ`, "ok");
+      } catch (err) {
+        setLinkStatus("error", "SYNC ERROR");
+        addLog(`GET Error: ${err.message}`, "err");
+      } finally {
+        isFetching = false;
+        pollElapsedMs = 0;
+        pollBarEl.style.width = "0%";
+      }
+    }
+
+    /**
+     * ส่งคำสั่งสลับสถานะ (Test Toggle) ไปที่ doPost(e)
+     * ใช้ Content-Type: text/plain;charset=utf-8 เพื่อเลี่ยง CORS Preflight (OPTIONS) ของ Google Apps Script
+     */
+    async function toggleDevice(deviceId) {
+      if (pendingDevices.has(deviceId)) return;
+
+      const target = devicesState.find((d) => d.device_id === deviceId);
+      if (!target) return;
+
+      const currentStatus = String(target.status || "OFF").toUpperCase();
+      const nextStatus = currentStatus === "ON" ? "OFF" : "ON";
+      const payload = { device_id: deviceId, status: nextStatus };
+
+      const url = getActiveUrl();
+      if (!url) {
+        // Demo Mode Toggle
+        target.status = nextStatus;
+        target.last_updated = new Date().toISOString();
+        renderAll();
+        addLog(`[DEMO] POST ${JSON.stringify(payload)} -> OK`, "warn");
+        return;
+      }
+
+      pendingDevices.add(deviceId);
+      renderAll();
+      addLog(`POST -> ${JSON.stringify(payload)}`);
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload),
+          redirect: "follow"
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (!data.ok) throw new Error(data.error || "doPost returned ok=false");
+
+        if (data.device) {
+          const idx = devicesState.findIndex((d) => d.device_id === deviceId);
+          if (idx !== -1) devicesState[idx] = data.device;
+        } else {
+          target.status = nextStatus;
+          target.last_updated = new Date().toISOString();
+        }
+
+        setLinkStatus("online", "LIVE SYNC");
+        lastSyncTextEl.textContent = formatBkkTime();
+        addLog(`POST OK: ${deviceId} => ${nextStatus} (${data.action || "updated"})`, "ok");
+      } catch (err) {
+        setLinkStatus("error", "POST ERROR");
+        addLog(`POST Error (${deviceId}): ${err.message}`, "err");
+      } finally {
+        pendingDevices.delete(deviceId);
+        renderAll();
+      }
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    // คลิกบนผังห้อง 2D
+    document.querySelectorAll(".device-node").forEach((node) => {
+      node.addEventListener("click", () => {
+        const id = node.getAttribute("data-device");
+        if (id) toggleDevice(id);
+      });
+    });
+
+    // คลิกปุ่มใน Control Matrix
+    deviceListEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-toggle-id]");
+      if (!btn) return;
+      toggleDevice(btn.getAttribute("data-toggle-id"));
+    });
+
+    document.getElementById("syncNowBtn").addEventListener("click", () => fetchStates(true));
+    document.getElementById("clearLogBtn").addEventListener("click", () => {
+      logConsoleEl.innerHTML = "";
+      addLog("ล้างหน้าต่าง SCADA Log แล้ว");
+    });
+
+    // Modal Config Events
+    function openConfigModal() {
+      urlInputEl.value = getActiveUrl();
+      configModalEl.classList.add("open");
+    }
+    function closeConfigModal() {
+      configModalEl.classList.remove("open");
+    }
+
+    document.getElementById("openConfigBtn").addEventListener("click", openConfigModal);
+    document.getElementById("bannerConfigBtn").addEventListener("click", openConfigModal);
+    document.getElementById("closeModalBtn").addEventListener("click", closeConfigModal);
+
+    document.getElementById("saveUrlBtn").addEventListener("click", () => {
+      const val = urlInputEl.value.trim();
+      if (!val.startsWith("https://")) {
+        alert("กรุณากรอก URL ที่ขึ้นต้นด้วย https:// (Google Apps Script Web App URL)");
+        return;
+      }
+      localStorage.setItem(STORAGE_URL_KEY, val);
+      closeConfigModal();
+      addLog("บันทึก Web App URL ใหม่แล้ว กำลังเชื่อมต่อ...", "ok");
+      fetchStates(true);
+    });
+
+    document.getElementById("resetDemoBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_URL_KEY);
+      closeConfigModal();
+      addLog("สลับกลับสู่ DEMO MODE แล้ว", "warn");
+      fetchStates(true);
+    });
+
+    // ==================== BOOTSTRAP & 5s AUTO-POLL ====================
+    renderAll();
+    addLog("ระบบ CONDO TWIN SCADA เริ่มทำงาน (รอบดึงข้อมูลอัตโนมัติทุก 5 วินาที)");
+    fetchStates(false);
+
+    setInterval(() => {
+      pollElapsedMs += 200;
+      const pct = Math.min(100, (pollElapsedMs / POLL_INTERVAL_MS) * 100);
+      pollBarEl.style.width = `${pct}%`;
+
+      if (pollElapsedMs >= POLL_INTERVAL_MS) {
+        pollElapsedMs = 0;
+        fetchStates(false);
+      }
+    }, 200);
+  </script>
+</body>
+</html>
